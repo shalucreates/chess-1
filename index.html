@@ -1,0 +1,1694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chess Master AI — Easy, Moderate & Difficult</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --board-light: #e2e8f0;
+      --board-dark: #475569;
+      --highlight-last: rgba(250, 204, 21, 0.42);
+      --highlight-selected: rgba(56, 189, 248, 0.55);
+      --highlight-check: radial-gradient(circle, rgba(239, 68, 68, 0.9) 0%, rgba(220, 38, 38, 0.45) 60%, transparent 75%);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b0f19;
+      color: #f8fafc;
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Chessboard Grid */
+    .chess-board {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      max-width: min(86vw, 620px);
+      border-radius: 0.75rem;
+      overflow: hidden;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.1);
+      user-select: none;
+    }
+
+    @media (min-width: 1024px) {
+      .chess-board {
+        max-width: min(74vh, 620px);
+      }
+    }
+
+    .square {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+
+    .square.light {
+      background-color: #cbd5e1;
+    }
+
+    .square.dark {
+      background-color: #475569;
+    }
+
+    .square.last-move::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--highlight-last);
+      pointer-events: none;
+    }
+
+    .square.selected::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--highlight-selected);
+      pointer-events: none;
+    }
+
+    .square.in-check::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--highlight-check);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Valid move indicators */
+    .move-dot {
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background-color: rgba(15, 23, 42, 0.35);
+      z-index: 3;
+      pointer-events: none;
+      transition: transform 0.12s ease;
+    }
+
+    .square:hover .move-dot {
+      transform: scale(1.2);
+      background-color: rgba(14, 165, 233, 0.7);
+    }
+
+    .capture-ring {
+      position: absolute;
+      width: 84%;
+      height: 84%;
+      border-radius: 50%;
+      border: 4px solid rgba(239, 68, 68, 0.65);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    /* Piece SVG Styling */
+    .piece-svg {
+      width: 82%;
+      height: 82%;
+      z-index: 2;
+      transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+      filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.4));
+      pointer-events: none;
+    }
+
+    .square:hover .piece-svg {
+      transform: translateY(-2px) scale(1.04);
+    }
+
+    /* Board Coordinate Labels */
+    .coord-rank {
+      position: absolute;
+      top: 2px;
+      left: 4px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      line-height: 1;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .coord-file {
+      position: absolute;
+      bottom: 2px;
+      right: 4px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      line-height: 1;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .square.light .coord-rank,
+    .square.light .coord-file {
+      color: #475569;
+    }
+
+    .square.dark .coord-rank,
+    .square.dark .coord-file {
+      color: #cbd5e1;
+    }
+
+    /* Custom Scrollbar for Move Log */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.5);
+      border-radius: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+
+    /* Subtle Pulse Animation for AI Thinking */
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 0.3; transform: scale(0.85); }
+      50% { opacity: 1; transform: scale(1.15); }
+    }
+    .thinking-dot:nth-child(1) { animation: pulse-dot 1s infinite 0s; }
+    .thinking-dot:nth-child(2) { animation: pulse-dot 1s infinite 0.2s; }
+    .thinking-dot:nth-child(3) { animation: pulse-dot 1s infinite 0.4s; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 flex flex-col min-h-screen">
+
+  <!-- Top Header -->
+  <header class="w-full border-b border-slate-800/80 bg-slate-900/70 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M19 22H5v-2h14v2M17.16 8.26A4.96 4.96 0 0 0 18 5.5C18 3 16 1 13.5 1c-1.45 0-2.75.63-3.65 1.63L7 5.5v3h2.5l1.5-1.5V11l-4 3v4h10v-4l-3-2.25V8.78c.89.45 1.97.45 3.16-.52Z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">Chess Master <span class="text-sky-400">AI</span></h1>
+          <p class="text-xs text-slate-400 hidden sm:block">Complete Rules • Minimax Engine • 3 Difficulty Modes</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Sound Toggle -->
+        <button id="btn-sound" title="Toggle Sound Effects" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/70 text-slate-200 transition flex items-center gap-1.5 text-xs font-medium">
+          <svg id="icon-sound-on" class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+          </svg>
+          <svg id="icon-sound-off" class="w-4 h-4 text-slate-500 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+          </svg>
+          <span class="hidden md:inline" id="sound-label">Sound On</span>
+        </button>
+
+        <!-- Rules Help Modal Trigger -->
+        <button id="btn-help" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/70 text-slate-200 transition text-xs font-medium flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3M12 17h.01"/>
+          </svg>
+          <span class="hidden sm:inline">AI Info</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Layout -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6 lg:gap-8">
+
+    <!-- Left / Center Column: Player Bars & Board -->
+    <div class="flex flex-col items-center w-full lg:w-auto">
+
+      <!-- Top Player Bar (Opponent / Top Side) -->
+      <div class="w-full max-w-[min(86vw,620px)] lg:max-w-[min(74vh,620px)] flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-xl px-3.5 py-2.5 mb-2.5 shadow-md">
+        <div class="flex items-center gap-2.5">
+          <div id="top-avatar" class="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-sm font-bold text-sky-400">
+            AI
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="top-name" class="text-sm font-semibold text-slate-100">AI Engine (Moderate)</span>
+              <span id="ai-thinking-badge" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-500/15 text-sky-400 border border-sky-500/30">
+                <span>Thinking</span>
+                <span class="thinking-dot w-1 h-1 rounded-full bg-sky-400"></span>
+                <span class="thinking-dot w-1 h-1 rounded-full bg-sky-400"></span>
+                <span class="thinking-dot w-1 h-1 rounded-full bg-sky-400"></span>
+              </span>
+            </div>
+            <div id="top-captured" class="flex items-center flex-wrap gap-0.5 min-h-[18px] mt-0.5"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="top-score-badge" class="hidden text-xs font-bold mono px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">+0</span>
+          <div id="top-turn-indicator" class="w-2.5 h-2.5 rounded-full bg-slate-700 transition-colors"></div>
+        </div>
+      </div>
+
+      <!-- Chessboard Container -->
+      <div class="relative flex items-center justify-center w-full">
+        <div id="chess-board" class="chess-board"></div>
+
+        <!-- Pawn Promotion Overlay Modal -->
+        <div id="promotion-modal" class="hidden absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-sm rounded-xl flex items-center justify-center p-4">
+          <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 shadow-2xl max-w-xs w-full text-center">
+            <h3 class="text-base font-bold text-white mb-1">Promote Pawn</h3>
+            <p class="text-xs text-slate-400 mb-4">Choose a piece to promote your pawn</p>
+            <div id="promotion-options" class="grid grid-cols-4 gap-2.5"></div>
+          </div>
+        </div>
+
+        <!-- Game Over Banner Overlay -->
+        <div id="gameover-modal" class="hidden absolute inset-0 z-30 bg-slate-950/75 backdrop-blur-xs rounded-xl flex items-center justify-center p-4">
+          <div class="bg-slate-900/95 border border-slate-700 rounded-2xl p-6 shadow-2xl max-w-sm w-full text-center">
+            <div id="gameover-icon" class="w-12 h-12 rounded-2xl bg-sky-500/20 text-sky-400 mx-auto flex items-center justify-center mb-3 text-2xl">
+              🏆
+            </div>
+            <h2 id="gameover-title" class="text-xl font-extrabold text-white mb-1">Checkmate!</h2>
+            <p id="gameover-subtitle" class="text-sm text-slate-300 mb-5">White wins the game.</p>
+            <div class="flex gap-2.5 justify-center">
+              <button id="btn-gameover-review" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+                View Board
+              </button>
+              <button id="btn-gameover-new" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-lg shadow-sky-600/25 transition">
+                Play Again
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Player Bar (Human / Bottom Side) -->
+      <div class="w-full max-w-[min(86vw,620px)] lg:max-w-[min(74vh,620px)] flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-xl px-3.5 py-2.5 mt-2.5 shadow-md">
+        <div class="flex items-center gap-2.5">
+          <div id="bottom-avatar" class="w-8 h-8 rounded-lg bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-sm font-bold text-indigo-300">
+            YOU
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="bottom-name" class="text-sm font-semibold text-slate-100">You (White)</span>
+            </div>
+            <div id="bottom-captured" class="flex items-center flex-wrap gap-0.5 min-h-[18px] mt-0.5"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="bottom-score-badge" class="hidden text-xs font-bold mono px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">+0</span>
+          <div id="bottom-turn-indicator" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400/50 transition-colors"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Sidebar: Controls, Status & Move History -->
+    <aside class="w-full max-w-[min(86vw,620px)] lg:w-96 flex flex-col gap-4">
+
+      <!-- Game Status Card -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Game Status</span>
+          <span id="turn-badge" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-100 border border-slate-700">
+            White to Move
+          </span>
+        </div>
+        <div id="status-message" class="text-sm text-slate-300 bg-slate-950/60 border border-slate-800/80 rounded-xl px-3.5 py-2.5 font-medium">
+          Select a piece to begin your match.
+        </div>
+      </div>
+
+      <!-- Match Configuration Card -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg flex flex-col gap-4">
+        <!-- AI Difficulty Selector -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-xs font-semibold uppercase tracking-wider text-slate-400">AI Difficulty</label>
+            <span id="difficulty-desc" class="text-[11px] text-sky-400 font-medium">Balanced Tactical AI</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 bg-slate-950/70 p-1.5 rounded-xl border border-slate-800">
+            <button data-diff="easy" class="diff-btn py-2 px-2 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white">
+              Easy
+            </button>
+            <button data-diff="moderate" class="diff-btn py-2 px-2 rounded-lg text-xs font-semibold transition bg-sky-600 text-white shadow-md">
+              Moderate
+            </button>
+            <button data-diff="difficult" class="diff-btn py-2 px-2 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white">
+              Difficult
+            </button>
+          </div>
+        </div>
+
+        <!-- Side Selector -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Play As</label>
+          <div class="grid grid-cols-2 gap-2 bg-slate-950/70 p-1.5 rounded-xl border border-slate-800">
+            <button data-side="w" class="side-btn py-2 px-3 rounded-lg text-xs font-semibold transition bg-slate-800 text-white border border-slate-700 flex items-center justify-center gap-2">
+              <span class="w-3.5 h-3.5 rounded-full bg-slate-100 border border-slate-400 inline-block"></span>
+              White
+            </button>
+            <button data-side="b" class="side-btn py-2 px-3 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white flex items-center justify-center gap-2">
+              <span class="w-3.5 h-3.5 rounded-full bg-slate-900 border border-slate-500 inline-block"></span>
+              Black
+            </button>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <button id="btn-new-game" class="col-span-3 sm:col-span-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-sky-600/20 transition flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+            New Game
+          </button>
+          <button id="btn-undo" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700/80 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 14L4 9l5-5"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 9h10.5a5.5 5.5 0 015.5 5.5v0a5.5 5.5 0 01-5.5 5.5H11"/>
+            </svg>
+            Undo
+          </button>
+          <button id="btn-flip" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
+            </svg>
+            Flip
+          </button>
+        </div>
+      </div>
+
+      <!-- Move History Log -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg flex flex-col flex-1 min-h-[210px] max-h-[300px]">
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Move History</span>
+          <span id="move-count-label" class="text-xs mono text-slate-500">0 moves</span>
+        </div>
+        <div id="move-history-list" class="custom-scroll flex-1 overflow-y-auto bg-slate-950/60 border border-slate-800/80 rounded-xl p-2 text-xs mono space-y-1">
+          <div class="text-slate-500 text-center py-6 font-sans">No moves played yet.</div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- AI Info Modal -->
+  <div id="help-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-white">AI Engine & Chess Rules</h3>
+        <button id="btn-close-help" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+        <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+          <p class="font-bold text-emerald-400 mb-1">Easy Mode</p>
+          <p>Evaluates 1-ply lookahead with randomized positional noise, making occasional human-like inaccuracies ideal for beginners.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+          <p class="font-bold text-sky-400 mb-1">Moderate Mode</p>
+          <p>Uses Minimax with Alpha-Beta pruning (depth 2–3) and Piece-Square positional tables for solid club-level tactics.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+          <p class="font-bold text-amber-400 mb-1">Difficult Mode</p>
+          <p>Uses deeper Alpha-Beta search (depth 3–4) with MVV-LVA capture ordering, king safety, and endgame king-centralization tables.</p>
+        </div>
+        <p class="text-slate-400 pt-1">Includes full FIDE rules: Castling, En Passant, Promotion, 50-Move Rule, Threefold Repetition, and Insufficient Material detection.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * CHESS MASTER AI — COMPLETE STANDALONE CHESS ENGINE & UI
+     * =========================================================================
+     */
+
+    // --- 1. AUDIO SYNTHESIZER (WEB AUDIO API) ---
+    const SoundFX = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function init() {
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume();
+        }
+      }
+
+      function playTone(freq, type, duration, gainVal, slideFreq = null) {
+        if (!enabled) return;
+        try {
+          init();
+          if (!ctx) return;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, ctx.currentTime);
+          if (slideFreq) {
+            osc.frequency.exponentialRampToValueAtTime(slideFreq, ctx.currentTime + duration);
+          }
+          gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + duration);
+        } catch (e) { /* Ignore audio block before user interaction */ }
+      }
+
+      return {
+        toggle() {
+          enabled = !enabled;
+          return enabled;
+        },
+        isEnabled: () => enabled,
+        move() {
+          playTone(260, 'triangle', 0.08, 0.14, 180);
+        },
+        capture() {
+          playTone(190, 'sawtooth', 0.12, 0.18, 95);
+        },
+        castle() {
+          playTone(300, 'sine', 0.07, 0.14);
+          setTimeout(() => playTone(380, 'sine', 0.09, 0.14), 75);
+        },
+        check() {
+          playTone(540, 'square', 0.11, 0.12, 440);
+          setTimeout(() => playTone(620, 'square', 0.14, 0.12), 110);
+        },
+        gameOver() {
+          playTone(440, 'triangle', 0.15, 0.16);
+          setTimeout(() => playTone(370, 'triangle', 0.15, 0.16), 140);
+          setTimeout(() => playTone(310, 'triangle', 0.32, 0.18), 280);
+        }
+      };
+    })();
+
+    // --- 2. SVG PIECE RENDERER ---
+    const PIECE_SVGS = {
+      wP: `<svg class="piece-svg" viewBox="0 0 45 45"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#f8fafc" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+      wR: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#f8fafc" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.5H14V17"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/><path d="M11 14h23" fill="none"/></g></svg>`,
+      wN: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#f8fafc"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#f8fafc"/><circle cx="14.5" cy="15.5" r="1.2" fill="#0f172a"/></g></svg>`,
+      wB: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><g fill="#f8fafc"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/></g><path d="M17.5 26h10M15 30h15M22.5 15.5v5M20 18h5"/></g></svg>`,
+      wQ: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#f8fafc" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.2"/><circle cx="14" cy="9" r="2.2"/><circle cx="22.5" cy="8" r="2.2"/><circle cx="31" cy="9" r="2.2"/><circle cx="39" cy="12" r="2.2"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5 9 26z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none"/></g></svg>`,
+      wK: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="#f8fafc"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="#f8fafc"/><path d="M11.5 30c5.5-3 15.5-3 21 0M11.5 33.5c5.5-3 15.5-3 21 0M11.5 37c5.5-3 15.5-3 21 0"/></g></svg>`,
+
+      bP: `<svg class="piece-svg" viewBox="0 0 45 45"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#1e293b" stroke="#020617" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+      bR: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#1e293b" stroke="#020617" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12.5 32l1.5-2.5h17l1.5 2.5h-20zM12 36v-4h21v4H12z"/><path d="M14 29.5v-13h17v13H14z"/><path d="M14 16.5L11 14h23l-3 2.5H14zM11 14V9h4v2h5V9h5v2h5V9h4v5H11z"/><path d="M12 35.5h21M13 31.5h19M14 29.5h17M14 16.5h17M11 14h23" fill="none" stroke="#94a3b8" stroke-width="1.2"/></g></svg>`,
+      bN: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="none" stroke="#020617" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#1e293b"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#1e293b"/><circle cx="14.5" cy="15.5" r="1.2" fill="#f8fafc" stroke="none"/><path d="M24.5 11.5c1.5 3.5 2.5 8.5 1.5 14" stroke="#94a3b8" stroke-width="1.2"/></g></svg>`,
+      bB: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="none" stroke="#020617" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><g fill="#1e293b"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/></g><path d="M17.5 26h10M15 30h15M22.5 15.5v5M20 18h5" stroke="#94a3b8" stroke-width="1.5"/></g></svg>`,
+      bQ: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="#1e293b" stroke="#020617" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.2"/><circle cx="14" cy="9" r="2.2"/><circle cx="22.5" cy="8" r="2.2"/><circle cx="31" cy="9" r="2.2"/><circle cx="39" cy="12" r="2.2"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5 9 26z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none" stroke="#94a3b8" stroke-width="1.2"/></g></svg>`,
+      bK: `<svg class="piece-svg" viewBox="0 0 45 45"><g fill="none" stroke="#020617" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="#1e293b"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="#1e293b"/><path d="M11.5 30c5.5-3 15.5-3 21 0M11.5 33.5c5.5-3 15.5-3 21 0M11.5 37c5.5-3 15.5-3 21 0" stroke="#94a3b8" stroke-width="1.2"/></g></svg>`
+    };
+
+    const MINI_UNICODE = {
+      wP: '♙', wN: '♘', wB: '♗', wR: '♖', wQ: '♕', wK: '♔',
+      bP: '♟', bN: '♞', bB: '♝', bR: '♜', bQ: '♛', bK: '♚'
+    };
+
+    // --- 3. CHESS CORE ENGINE (COMPLETE RULESET) ---
+    const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const PIECE_VALUES = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000 };
+
+    // Piece-Square Tables (from White's perspective, row 0 = rank 8, row 7 = rank 1)
+    const PST = {
+      P: [
+        [ 0,  0,  0,  0,  0,  0,  0,  0],
+        [50, 50, 50, 50, 50, 50, 50, 50],
+        [10, 10, 20, 30, 30, 20, 10, 10],
+        [ 5,  5, 10, 25, 25, 10,  5,  5],
+        [ 0,  0,  0, 20, 20,  0,  0,  0],
+        [ 5, -5,-10,  0,  0,-10, -5,  5],
+        [ 5, 10, 10,-20,-20, 10, 10,  5],
+        [ 0,  0,  0,  0,  0,  0,  0,  0]
+      ],
+      N: [
+        [-50,-40,-30,-30,-30,-30,-40,-50],
+        [-40,-20,  0,  0,  0,  0,-20,-40],
+        [-30,  0, 10, 15, 15, 10,  0,-30],
+        [-30,  5, 15, 20, 20, 15,  5,-30],
+        [-30,  0, 15, 20, 20, 15,  0,-30],
+        [-30,  5, 10, 15, 15, 10,  5,-30],
+        [-40,-20,  0,  5,  5,  0,-20,-40],
+        [-50,-40,-30,-30,-30,-30,-40,-50]
+      ],
+      B: [
+        [-20,-10,-10,-10,-10,-10,-10,-20],
+        [-10,  0,  0,  0,  0,  0,  0,-10],
+        [-10,  0,  5, 10, 10,  5,  0,-10],
+        [-10,  5,  5, 10, 10,  5,  5,-10],
+        [-10,  0, 10, 10, 10, 10,  0,-10],
+        [-10, 10, 10, 10, 10, 10, 10,-10],
+        [-10,  5,  0,  0,  0,  0,  5,-10],
+        [-20,-10,-10,-10,-10,-10,-10,-20]
+      ],
+      R: [
+        [  0,  0,  0,  0,  0,  0,  0,  0],
+        [  5, 10, 10, 10, 10, 10, 10,  5],
+        [ -5,  0,  0,  0,  0,  0,  0, -5],
+        [ -5,  0,  0,  0,  0,  0,  0, -5],
+        [ -5,  0,  0,  0,  0,  0,  0, -5],
+        [ -5,  0,  0,  0,  0,  0,  0, -5],
+        [ -5,  0,  0,  0,  0,  0,  0, -5],
+        [  0,  0,  0,  5,  5,  0,  0,  0]
+      ],
+      Q: [
+        [-20,-10,-10, -5, -5,-10,-10,-20],
+        [-10,  0,  0,  0,  0,  0,  0,-10],
+        [-10,  0,  5,  5,  5,  5,  0,-10],
+        [ -5,  0,  5,  5,  5,  5,  0, -5],
+        [  0,  0,  5,  5,  5,  5,  0, -5],
+        [-10,  5,  5,  5,  5,  5,  0,-10],
+        [-10,  0,  5,  0,  0,  0,  0,-10],
+        [-20,-10,-10, -5, -5,-10,-10,-20]
+      ],
+      K_MID: [
+        [-30,-40,-40,-50,-50,-40,-40,-30],
+        [-30,-40,-40,-50,-50,-40,-40,-30],
+        [-30,-40,-40,-50,-50,-40,-40,-30],
+        [-30,-40,-40,-50,-50,-40,-40,-30],
+        [-20,-30,-30,-40,-40,-30,-30,-20],
+        [-10,-20,-20,-20,-20,-20,-20,-10],
+        [ 20, 20,  0,  0,  0,  0, 20, 20],
+        [ 20, 30, 10,  0,  0, 10, 30, 20]
+      ],
+      K_END: [
+        [-50,-40,-30,-20,-20,-30,-40,-50],
+        [-30,-20,-10,  0,  0,-10,-20,-30],
+        [-30,-10, 20, 30, 30, 20,-10,-30],
+        [-30,-10, 30, 40, 40, 30,-10,-30],
+        [-30,-10, 30, 40, 40, 30,-10,-30],
+        [-30,-10, 20, 30, 30, 20,-10,-30],
+        [-30,-30,  0,  0,  0,  0,-30,-30],
+        [-50,-30,-30,-30,-30,-30,-30,-50]
+      ]
+    };
+
+    class ChessGame {
+      constructor() {
+        this.reset();
+      }
+
+      reset() {
+        this.board = [
+          ['bR', 'bN', 'bB', 'bQ', 'bK', 'bB', 'bN', 'bR'],
+          ['bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP'],
+          [null, null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null, null],
+          ['wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP'],
+          ['wR', 'wN', 'wB', 'wQ', 'wK', 'wB', 'wN', 'wR']
+        ];
+        this.turn = 'w';
+        this.castling = { wK: true, wQ: true, bK: true, bQ: true };
+        this.enPassant = null; // { r, c } target square behind double-stepped pawn
+        this.halfMoveClock = 0;
+        this.fullMoveNumber = 1;
+        this.history = []; // Stack of state snapshots + move metadata
+        this.positionCounts = new Map();
+        this.recordPosition();
+      }
+
+      cloneBoard(b = this.board) {
+        return b.map(row => row.slice());
+      }
+
+      getPositionKey() {
+        let key = this.turn + '|';
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            key += this.board[r][c] || '--';
+          }
+        }
+        key += '|' + (this.castling.wK ? 'K' : '') + (this.castling.wQ ? 'Q' : '') +
+               (this.castling.bK ? 'k' : '') + (this.castling.bQ ? 'q' : '');
+        key += '|' + (this.enPassant ? `${this.enPassant.r},${this.enPassant.c}` : '-');
+        return key;
+      }
+
+      recordPosition() {
+        const key = this.getPositionKey();
+        this.positionCounts.set(key, (this.positionCounts.get(key) || 0) + 1);
+      }
+
+      inBounds(r, c) {
+        return r >= 0 && r < 8 && c >= 0 && c < 8;
+      }
+
+      findKing(color, board = this.board) {
+        const target = color + 'K';
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (board[r][c] === target) return { r, c };
+          }
+        }
+        return null;
+      }
+
+      isSquareAttacked(r, c, byColor, board = this.board) {
+        // 1. Pawn attacks
+        const pawnDir = byColor === 'w' ? 1 : -1; // Pawns of byColor attack from (r + pawnDir, c +- 1)
+        const pRow = r + pawnDir;
+        if (this.inBounds(pRow, c - 1) && board[pRow][c - 1] === byColor + 'P') return true;
+        if (this.inBounds(pRow, c + 1) && board[pRow][c + 1] === byColor + 'P') return true;
+
+        // 2. Knight attacks
+        const knightOffsets = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+        for (const [dr, dc] of knightOffsets) {
+          const nr = r + dr, nc = c + dc;
+          if (this.inBounds(nr, nc) && board[nr][nc] === byColor + 'N') return true;
+        }
+
+        // 3. King attacks
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const nr = r + dr, nc = c + dc;
+            if (this.inBounds(nr, nc) && board[nr][nc] === byColor + 'K') return true;
+          }
+        }
+
+        // 4. Rook / Queen orthogonal rays
+        const ortho = [[-1,0],[1,0],[0,-1],[0,1]];
+        for (const [dr, dc] of ortho) {
+          let nr = r + dr, nc = c + dc;
+          while (this.inBounds(nr, nc)) {
+            const p = board[nr][nc];
+            if (p) {
+              if (p[0] === byColor && (p[1] === 'R' || p[1] === 'Q')) return true;
+              break;
+            }
+            nr += dr;
+            nc += dc;
+          }
+        }
+
+        // 5. Bishop / Queen diagonal rays
+        const diag = [[-1,-1],[-1,1],[1,-1],[1,1]];
+        for (const [dr, dc] of diag) {
+          let nr = r + dr, nc = c + dc;
+          while (this.inBounds(nr, nc)) {
+            const p = board[nr][nc];
+            if (p) {
+              if (p[0] === byColor && (p[1] === 'B' || p[1] === 'Q')) return true;
+              break;
+            }
+            nr += dr;
+            nc += dc;
+          }
+        }
+
+        return false;
+      }
+
+      isInCheck(color, board = this.board) {
+        const kingPos = this.findKing(color, board);
+        if (!kingPos) return false;
+        const enemy = color === 'w' ? 'b' : 'w';
+        return this.isSquareAttacked(kingPos.r, kingPos.c, enemy, board);
+      }
+
+      generatePseudoMoves(color = this.turn) {
+        const moves = [];
+        const enemy = color === 'w' ? 'b' : 'w';
+
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const piece = this.board[r][c];
+            if (!piece || piece[0] !== color) continue;
+            const type = piece[1];
+
+            if (type === 'P') {
+              const dir = color === 'w' ? -1 : 1;
+              const startRow = color === 'w' ? 6 : 1;
+              const promoRow = color === 'w' ? 0 : 7;
+
+              // Forward 1
+              const r1 = r + dir;
+              if (this.inBounds(r1, c) && !this.board[r1][c]) {
+                if (r1 === promoRow) {
+                  for (const promo of ['Q', 'R', 'B', 'N']) {
+                    moves.push({ from: { r, c }, to: { r: r1, c }, piece, promotion: promo });
+                  }
+                } else {
+                  moves.push({ from: { r, c }, to: { r: r1, c }, piece });
+                  // Forward 2
+                  const r2 = r + dir * 2;
+                  if (r === startRow && !this.board[r2][c]) {
+                    moves.push({ from: { r, c }, to: { r: r2, c }, piece, isDoublePawn: true });
+                  }
+                }
+              }
+
+              // Captures & En Passant
+              for (const dc of [-1, 1]) {
+                const nc = c + dc;
+                if (!this.inBounds(r1, nc)) continue;
+                const target = this.board[r1][nc];
+                if (target && target[0] === enemy) {
+                  if (r1 === promoRow) {
+                    for (const promo of ['Q', 'R', 'B', 'N']) {
+                      moves.push({ from: { r, c }, to: { r: r1, c: nc }, piece, captured: target, promotion: promo });
+                    }
+                  } else {
+                    moves.push({ from: { r, c }, to: { r: r1, c: nc }, piece, captured: target });
+                  }
+                } else if (this.enPassant && this.enPassant.r === r1 && this.enPassant.c === nc) {
+                  moves.push({
+                    from: { r, c },
+                    to: { r: r1, c: nc },
+                    piece,
+                    captured: enemy + 'P',
+                    isEnPassant: true
+                  });
+                }
+              }
+            } else if (type === 'N') {
+              const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+              for (const [dr, dc] of jumps) {
+                const nr = r + dr, nc = c + dc;
+                if (!this.inBounds(nr, nc)) continue;
+                const target = this.board[nr][nc];
+                if (!target || target[0] === enemy) {
+                  moves.push({ from: { r, c }, to: { r: nr, c: nc }, piece, captured: target || null });
+                }
+              }
+            } else if (type === 'K') {
+              for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                  if (dr === 0 && dc === 0) continue;
+                  const nr = r + dr, nc = c + dc;
+                  if (!this.inBounds(nr, nc)) continue;
+                  const target = this.board[nr][nc];
+                  if (!target || target[0] === enemy) {
+                    moves.push({ from: { r, c }, to: { r: nr, c: nc }, piece, captured: target || null });
+                  }
+                }
+              }
+
+              // Castling
+              const homeRow = color === 'w' ? 7 : 0;
+              if (r === homeRow && c === 4 && !this.isInCheck(color)) {
+                // Kingside
+                if (this.castling[color + 'K'] &&
+                    !this.board[homeRow][5] && !this.board[homeRow][6] &&
+                    this.board[homeRow][7] === color + 'R' &&
+                    !this.isSquareAttacked(homeRow, 5, enemy) &&
+                    !this.isSquareAttacked(homeRow, 6, enemy)) {
+                  moves.push({ from: { r, c }, to: { r: homeRow, c: 6 }, piece, isCastle: 'K' });
+                }
+                // Queenside
+                if (this.castling[color + 'Q'] &&
+                    !this.board[homeRow][3] && !this.board[homeRow][2] && !this.board[homeRow][1] &&
+                    this.board[homeRow][0] === color + 'R' &&
+                    !this.isSquareAttacked(homeRow, 3, enemy) &&
+                    !this.isSquareAttacked(homeRow, 2, enemy)) {
+                  moves.push({ from: { r, c }, to: { r: homeRow, c: 2 }, piece, isCastle: 'Q' });
+                }
+              }
+            } else {
+              // Sliding Pieces: B, R, Q
+              const dirs = [];
+              if (type === 'R' || type === 'Q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+              if (type === 'B' || type === 'Q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+
+              for (const [dr, dc] of dirs) {
+                let nr = r + dr, nc = c + dc;
+                while (this.inBounds(nr, nc)) {
+                  const target = this.board[nr][nc];
+                  if (!target) {
+                    moves.push({ from: { r, c }, to: { r: nr, c: nc }, piece });
+                  } else {
+                    if (target[0] === enemy) {
+                      moves.push({ from: { r, c }, to: { r: nr, c: nc }, piece, captured: target });
+                    }
+                    break;
+                  }
+                  nr += dr;
+                  nc += dc;
+                }
+              }
+            }
+          }
+        }
+        return moves;
+      }
+
+      generateLegalMoves(color = this.turn) {
+        const pseudo = this.generatePseudoMoves(color);
+        const legal = [];
+        for (const m of pseudo) {
+          const simBoard = this.applyMoveToBoard(this.board, m);
+          if (!this.isInCheck(color, simBoard)) {
+            legal.push(m);
+          }
+        }
+        return legal;
+      }
+
+      applyMoveToBoard(board, move) {
+        const b = this.cloneBoard(board);
+        const { from, to, piece, promotion, isEnPassant, isCastle } = move;
+        b[from.r][from.c] = null;
+
+        if (isEnPassant) {
+          b[from.r][to.c] = null;
+        }
+
+        if (isCastle === 'K') {
+          b[from.r][5] = b[from.r][7];
+          b[from.r][7] = null;
+        } else if (isCastle === 'Q') {
+          b[from.r][3] = b[from.r][0];
+          b[from.r][0] = null;
+        }
+
+        b[to.r][to.c] = promotion ? (piece[0] + promotion) : piece;
+        return b;
+      }
+
+      makeMove(move, computeSAN = true) {
+        // Compute SAN notation before mutating state
+        const san = computeSAN ? this.moveToSAN(move) : '';
+
+        // Save snapshot for Undo
+        const snapshot = {
+          board: this.cloneBoard(),
+          turn: this.turn,
+          castling: { ...this.castling },
+          enPassant: this.enPassant ? { ...this.enPassant } : null,
+          halfMoveClock: this.halfMoveClock,
+          fullMoveNumber: this.fullMoveNumber,
+          positionKey: this.getPositionKey(),
+          move,
+          san
+        };
+
+        // Mutate board
+        this.board = this.applyMoveToBoard(this.board, move);
+
+        // Update castling rights
+        const color = this.turn;
+        if (move.piece === 'wK') { this.castling.wK = false; this.castling.wQ = false; }
+        if (move.piece === 'bK') { this.castling.bK = false; this.castling.bQ = false; }
+        if (move.from.r === 7 && move.from.c === 0) this.castling.wQ = false;
+        if (move.from.r === 7 && move.from.c === 7) this.castling.wK = false;
+        if (move.from.r === 0 && move.from.c === 0) this.castling.bQ = false;
+        if (move.from.r === 0 && move.from.c === 7) this.castling.bK = false;
+        if (move.to.r === 7 && move.to.c === 0) this.castling.wQ = false;
+        if (move.to.r === 7 && move.to.c === 7) this.castling.wK = false;
+        if (move.to.r === 0 && move.to.c === 0) this.castling.bQ = false;
+        if (move.to.r === 0 && move.to.c === 7) this.castling.bK = false;
+
+        // Update En Passant square
+        if (move.isDoublePawn) {
+          this.enPassant = { r: (move.from.r + move.to.r) / 2, c: move.from.c };
+        } else {
+          this.enPassant = null;
+        }
+
+        // Half-move clock
+        if (move.piece[1] === 'P' || move.captured) {
+          this.halfMoveClock = 0;
+        } else {
+          this.halfMoveClock++;
+        }
+
+        if (color === 'b') {
+          this.fullMoveNumber++;
+        }
+
+        this.turn = color === 'w' ? 'b' : 'w';
+        this.recordPosition();
+
+        // Append + or # to SAN if needed
+        if (computeSAN) {
+          const inCheck = this.isInCheck(this.turn);
+          const nextMoves = this.generateLegalMoves(this.turn);
+          if (inCheck && nextMoves.length === 0) {
+            snapshot.san += '#';
+          } else if (inCheck) {
+            snapshot.san += '+';
+          }
+        }
+
+        this.history.push(snapshot);
+        return snapshot;
+      }
+
+      undoMove() {
+        if (this.history.length === 0) return null;
+        // Decrement current position count
+        const currKey = this.getPositionKey();
+        const cnt = this.positionCounts.get(currKey) || 0;
+        if (cnt <= 1) this.positionCounts.delete(currKey);
+        else this.positionCounts.set(currKey, cnt - 1);
+
+        const snap = this.history.pop();
+        this.board = snap.board;
+        this.turn = snap.turn;
+        this.castling = snap.castling;
+        this.enPassant = snap.enPassant;
+        this.halfMoveClock = snap.halfMoveClock;
+        this.fullMoveNumber = snap.fullMoveNumber;
+        return snap;
+      }
+
+      moveToSAN(move) {
+        if (move.isCastle === 'K') return 'O-O';
+        if (move.isCastle === 'Q') return 'O-O-O';
+
+        const type = move.piece[1];
+        const destFile = FILES[move.to.c];
+        const destRank = 8 - move.to.r;
+        const isCapture = Boolean(move.captured);
+
+        if (type === 'P') {
+          let str = isCapture ? `${FILES[move.from.c]}x` : '';
+          str += `${destFile}${destRank}`;
+          if (move.promotion) str += `=${move.promotion}`;
+          return str;
+        }
+
+        // Disambiguation for pieces
+        const allLegal = this.generateLegalMoves(this.turn);
+        const others = allLegal.filter(m =>
+          m.piece === move.piece &&
+          m.to.r === move.to.r &&
+          m.to.c === move.to.c &&
+          (m.from.r !== move.from.r || m.from.c !== move.from.c)
+        );
+
+        let disambig = '';
+        if (others.length > 0) {
+          const sameFile = others.some(m => m.from.c === move.from.c);
+          const sameRank = others.some(m => m.from.r === move.from.r);
+          if (!sameFile) disambig = FILES[move.from.c];
+          else if (!sameRank) disambig = String(8 - move.from.r);
+          else disambig = `${FILES[move.from.c]}${8 - move.from.r}`;
+        }
+
+        return `${type}${disambig}${isCapture ? 'x' : ''}${destFile}${destRank}`;
+      }
+
+      isInsufficientMaterial() {
+        const pieces = [];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = this.board[r][c];
+            if (p && p[1] !== 'K') {
+              pieces.push({ p, r, c });
+            }
+          }
+        }
+        if (pieces.length === 0) return true; // K vs K
+        if (pieces.length === 1 && (pieces[0].p[1] === 'N' || pieces[0].p[1] === 'B')) return true; // K+B/N vs K
+        if (pieces.length === 2 && pieces[0].p[1] === 'B' && pieces[1].p[1] === 'B') {
+          // Both bishops on same square color
+          const c1 = (pieces[0].r + pieces[0].c) % 2;
+          const c2 = (pieces[1].r + pieces[1].c) % 2;
+          if (c1 === c2) return true;
+        }
+        return false;
+      }
+
+      getGameStatus() {
+        const legalMoves = this.generateLegalMoves(this.turn);
+        const inCheck = this.isInCheck(this.turn);
+
+        if (legalMoves.length === 0) {
+          if (inCheck) {
+            const winner = this.turn === 'w' ? 'Black' : 'White';
+            return { over: true, type: 'checkmate', winner, reason: `Checkmate! ${winner} wins.` };
+          } else {
+            return { over: true, type: 'stalemate', winner: null, reason: 'Draw by Stalemate.' };
+          }
+        }
+
+        if (this.halfMoveClock >= 100) {
+          return { over: true, type: 'draw', winner: null, reason: 'Draw by 50-Move Rule.' };
+        }
+
+        const posCount = this.positionCounts.get(this.getPositionKey()) || 0;
+        if (posCount >= 3) {
+          return { over: true, type: 'draw', winner: null, reason: 'Draw by Threefold Repetition.' };
+        }
+
+        if (this.isInsufficientMaterial()) {
+          return { over: true, type: 'draw', winner: null, reason: 'Draw by Insufficient Material.' };
+        }
+
+        return { over: false, inCheck, legalMoves };
+      }
+    }
+
+    // --- 4. AI MINIMAX ENGINE (EASY, MODERATE, DIFFICULT) ---
+    class ChessAI {
+      constructor() {
+        this.nodesEvaluated = 0;
+      }
+
+      evaluateBoard(game, aiColor) {
+        let score = 0;
+        let totalNonPawnMaterial = 0;
+
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = game.board[r][c];
+            if (!p) continue;
+            const type = p[1];
+            if (type !== 'P' && type !== 'K') {
+              totalNonPawnMaterial += PIECE_VALUES[type];
+            }
+          }
+        }
+
+        const isEndgame = totalNonPawnMaterial <= 2600;
+
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = game.board[r][c];
+            if (!p) continue;
+            const color = p[0];
+            const type = p[1];
+            const tableRow = color === 'w' ? r : 7 - r;
+
+            let val = PIECE_VALUES[type];
+            if (type === 'K') {
+              val += isEndgame ? PST.K_END[tableRow][c] : PST.K_MID[tableRow][c];
+            } else {
+              val += PST[type][tableRow][c];
+            }
+
+            score += (color === aiColor ? val : -val);
+          }
+        }
+
+        return score;
+      }
+
+      orderMoves(moves) {
+        // MVV-LVA + Promotions prioritized for superior alpha-beta cutoffs
+        return moves.sort((a, b) => {
+          let scoreA = 0;
+          let scoreB = 0;
+          if (a.captured) scoreA += 10 * PIECE_VALUES[a.captured[1]] - PIECE_VALUES[a.piece[1]];
+          if (b.captured) scoreB += 10 * PIECE_VALUES[b.captured[1]] - PIECE_VALUES[b.piece[1]];
+          if (a.promotion) scoreA += PIECE_VALUES[a.promotion];
+          if (b.promotion) scoreB += PIECE_VALUES[b.promotion];
+          return scoreB - scoreA;
+        });
+      }
+
+      minimax(game, depth, alpha, beta, maximizingPlayer, aiColor) {
+        this.nodesEvaluated++;
+        const legalMoves = game.generateLegalMoves(game.turn);
+
+        if (legalMoves.length === 0) {
+          if (game.isInCheck(game.turn)) {
+            // Prefer faster checkmates and delay being mated
+            return maximizingPlayer ? (-100000 - depth * 100) : (100000 + depth * 100);
+          }
+          return 0; // Stalemate
+        }
+
+        if (depth === 0) {
+          return this.evaluateBoard(game, aiColor);
+        }
+
+        const ordered = this.orderMoves(legalMoves);
+
+        if (maximizingPlayer) {
+          let maxEval = -Infinity;
+          for (const move of ordered) {
+            game.makeMove(move, false);
+            const ev = this.minimax(game, depth - 1, alpha, beta, false, aiColor);
+            game.undoMove();
+            if (ev > maxEval) maxEval = ev;
+            if (ev > alpha) alpha = ev;
+            if (beta <= alpha) break;
+          }
+          return maxEval;
+        } else {
+          let minEval = Infinity;
+          for (const move of ordered) {
+            game.makeMove(move, false);
+            const ev = this.minimax(game, depth - 1, alpha, beta, true, aiColor);
+            game.undoMove();
+            if (ev < minEval) minEval = ev;
+            if (ev < beta) beta = ev;
+            if (beta <= alpha) break;
+          }
+          return minEval;
+        }
+      }
+
+      chooseBestMove(game, difficulty) {
+        this.nodesEvaluated = 0;
+        const aiColor = game.turn;
+        const legalMoves = game.generateLegalMoves(aiColor);
+        if (legalMoves.length === 0) return null;
+        if (legalMoves.length === 1) return legalMoves[0];
+
+        const ordered = this.orderMoves(legalMoves);
+
+        // Configure depth and randomness based on difficulty
+        let depth = 2;
+        let noiseRange = 0;
+
+        if (difficulty === 'easy') {
+          depth = 1;
+          noiseRange = 180; // Significant noise so beginners can capitalize on mistakes
+        } else if (difficulty === 'moderate') {
+          depth = 2;
+          noiseRange = 28; // Slight variety while keeping solid tactical awareness
+        } else if (difficulty === 'difficult') {
+          // Adaptive depth: 3 in complex middlegames, 4 in simplified endgames
+          let pieceCount = 0;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              if (game.board[r][c]) pieceCount++;
+            }
+          }
+          depth = pieceCount <= 12 ? 4 : 3;
+          noiseRange = 4;
+        }
+
+        let bestMove = ordered[0];
+        let bestScore = -Infinity;
+        let alpha = -Infinity;
+        const beta = Infinity;
+
+        for (const move of ordered) {
+          game.makeMove(move, false);
+          let score = this.minimax(game, depth - 1, alpha, beta, false, aiColor);
+          game.undoMove();
+
+          if (noiseRange > 0) {
+            score += (Math.random() - 0.5) * 2 * noiseRange;
+          }
+
+          if (score > bestScore) {
+            bestScore = score;
+            bestMove = move;
+          }
+          if (score > alpha) {
+            alpha = score;
+          }
+        }
+
+        return bestMove;
+      }
+    }
+
+    // --- 5. UI CONTROLLER & STATE MANAGEMENT ---
+    const game = new ChessGame();
+    const ai = new ChessAI();
+
+    let playerSide = 'w';
+    let boardFlipped = false;
+    let difficulty = 'moderate';
+    let selectedSquare = null;
+    let validMovesForSelected = [];
+    let isAIThinking = false;
+    let aiTimeoutId = null;
+
+    // DOM Elements
+    const boardEl = document.getElementById('chess-board');
+    const statusMsgEl = document.getElementById('status-message');
+    const turnBadgeEl = document.getElementById('turn-badge');
+    const moveListEl = document.getElementById('move-history-list');
+    const moveCountEl = document.getElementById('move-count-label');
+    const promoModalEl = document.getElementById('promotion-modal');
+    const promoOptionsEl = document.getElementById('promotion-options');
+    const gameOverModalEl = document.getElementById('gameover-modal');
+    const gameOverTitleEl = document.getElementById('gameover-title');
+    const gameOverSubEl = document.getElementById('gameover-subtitle');
+    const gameOverIconEl = document.getElementById('gameover-icon');
+    const aiThinkingBadgeEl = document.getElementById('ai-thinking-badge');
+
+    const DIFF_LABELS = {
+      easy: { title: 'Easy', desc: 'Beginner Friendly (Depth 1 + Noise)' },
+      moderate: { title: 'Moderate', desc: 'Balanced Tactical AI (Depth 2)' },
+      difficult: { title: 'Difficult', desc: 'Deep Positional Search (Depth 3-4)' }
+    };
+
+    function renderBoard() {
+      boardEl.innerHTML = '';
+      const status = game.getGameStatus();
+      const lastSnap = game.history[game.history.length - 1];
+      const lastMove = lastSnap ? lastSnap.move : null;
+      const checkedKingPos = status.inCheck ? game.findKing(game.turn) : null;
+
+      for (let visualRow = 0; visualRow < 8; visualRow++) {
+        for (let visualCol = 0; visualCol < 8; visualCol++) {
+          const r = boardFlipped ? 7 - visualRow : visualRow;
+          const c = boardFlipped ? 7 - visualCol : visualCol;
+
+          const sq = document.createElement('div');
+          const isLight = (r + c) % 2 === 0;
+          sq.className = `square ${isLight ? 'light' : 'dark'}`;
+          sq.dataset.r = r;
+          sq.dataset.c = c;
+
+          // Last move highlight
+          if (lastMove && ((lastMove.from.r === r && lastMove.from.c === c) || (lastMove.to.r === r && lastMove.to.c === c))) {
+            sq.classList.add('last-move');
+          }
+
+          // Selected square highlight
+          if (selectedSquare && selectedSquare.r === r && selectedSquare.c === c) {
+            sq.classList.add('selected');
+          }
+
+          // Check highlight
+          if (checkedKingPos && checkedKingPos.r === r && checkedKingPos.c === c) {
+            sq.classList.add('in-check');
+          }
+
+          // Coordinate Labels on left & bottom edges
+          if (visualCol === 0) {
+            const rankLabel = document.createElement('span');
+            rankLabel.className = 'coord-rank';
+            rankLabel.textContent = 8 - r;
+            sq.appendChild(rankLabel);
+          }
+          if (visualRow === 7) {
+            const fileLabel = document.createElement('span');
+            fileLabel.className = 'coord-file';
+            fileLabel.textContent = FILES[c];
+            sq.appendChild(fileLabel);
+          }
+
+          // Render Piece
+          const piece = game.board[r][c];
+          if (piece) {
+            sq.insertAdjacentHTML('beforeend', PIECE_SVGS[piece]);
+          }
+
+          // Render Legal Destination Indicators
+          const targetMove = validMovesForSelected.find(m => m.to.r === r && m.to.c === c);
+          if (targetMove) {
+            if (targetMove.captured || targetMove.isEnPassant) {
+              const ring = document.createElement('div');
+              ring.className = 'capture-ring';
+              sq.appendChild(ring);
+            } else {
+              const dot = document.createElement('div');
+              dot.className = 'move-dot';
+              sq.appendChild(dot);
+            }
+          }
+
+          sq.addEventListener('click', () => handleSquareClick(r, c));
+          boardEl.appendChild(sq);
+        }
+      }
+
+      updatePlayerPanels();
+      updateMoveHistory();
+      updateStatusUI(status);
+    }
+
+    function updatePlayerPanels() {
+      // Calculate captured pieces & material advantage
+      const initialCounts = { P: 8, N: 2, B: 2, R: 2, Q: 1 };
+      const currentW = { P: 0, N: 0, B: 0, R: 0, Q: 0 };
+      const currentB = { P: 0, N: 0, B: 0, R: 0, Q: 0 };
+
+      let matW = 0, matB = 0;
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = game.board[r][c];
+          if (!p || p[1] === 'K') continue;
+          if (p[0] === 'w') {
+            currentW[p[1]]++;
+            matW += PIECE_VALUES[p[1]];
+          } else {
+            currentB[p[1]]++;
+            matB += PIECE_VALUES[p[1]];
+          }
+        }
+      }
+
+      // Pieces captured BY White = missing Black pieces
+      const capturedByWhite = [];
+      const capturedByBlack = [];
+      for (const type of ['Q', 'R', 'B', 'N', 'P']) {
+        const missingB = Math.max(0, initialCounts[type] - currentB[type]);
+        for (let i = 0; i < missingB; i++) capturedByWhite.push('b' + type);
+
+        const missingW = Math.max(0, initialCounts[type] - currentW[type]);
+        for (let i = 0; i < missingW; i++) capturedByBlack.push('w' + type);
+      }
+
+      const topColor = boardFlipped ? 'w' : 'b';
+      const bottomColor = boardFlipped ? 'b' : 'w';
+
+      const topIsAI = topColor !== playerSide;
+      const bottomIsAI = bottomColor !== playerSide;
+
+      document.getElementById('top-avatar').textContent = topIsAI ? 'AI' : 'YOU';
+      document.getElementById('bottom-avatar').textContent = bottomIsAI ? 'AI' : 'YOU';
+
+      document.getElementById('top-name').textContent = topIsAI
+        ? `AI Engine (${DIFF_LABELS[difficulty].title})`
+        : `You (${topColor === 'w' ? 'White' : 'Black'})`;
+      document.getElementById('bottom-name').textContent = bottomIsAI
+        ? `AI Engine (${DIFF_LABELS[difficulty].title})`
+        : `You (${bottomColor === 'w' ? 'White' : 'Black'})`;
+
+      const renderCaps = (elId, list) => {
+        const el = document.getElementById(elId);
+        el.innerHTML = list.map(p => `<span class="text-sm leading-none text-slate-300">${MINI_UNICODE[p]}</span>`).join('');
+      };
+
+      renderCaps('top-captured', topColor === 'w' ? capturedByWhite : capturedByBlack);
+      renderCaps('bottom-captured', bottomColor === 'w' ? capturedByWhite : capturedByBlack);
+
+      // Material Score Badges
+      const diffPoints = Math.round((matW - matB) / 100);
+      const topBadge = document.getElementById('top-score-badge');
+      const bottomBadge = document.getElementById('bottom-score-badge');
+      topBadge.classList.add('hidden');
+      bottomBadge.classList.add('hidden');
+
+      if (diffPoints > 0) {
+        const targetBadge = topColor === 'w' ? topBadge : bottomBadge;
+        targetBadge.textContent = `+${diffPoints}`;
+        targetBadge.classList.remove('hidden');
+      } else if (diffPoints < 0) {
+        const targetBadge = topColor === 'b' ? topBadge : bottomBadge;
+        targetBadge.textContent = `+${Math.abs(diffPoints)}`;
+        targetBadge.classList.remove('hidden');
+      }
+
+      // Active Turn Dots
+      const topDot = document.getElementById('top-turn-indicator');
+      const bottomDot = document.getElementById('bottom-turn-indicator');
+      topDot.className = `w-2.5 h-2.5 rounded-full transition-colors ${game.turn === topColor ? 'bg-emerald-400 shadow-sm shadow-emerald-400/60' : 'bg-slate-700'}`;
+      bottomDot.className = `w-2.5 h-2.5 rounded-full transition-colors ${game.turn === bottomColor ? 'bg-emerald-400 shadow-sm shadow-emerald-400/60' : 'bg-slate-700'}`;
+    }
+
+    function updateStatusUI(status) {
+      document.getElementById('btn-undo').disabled = game.history.length === 0 || isAIThinking;
+
+      if (status.over) {
+        turnBadgeEl.textContent = 'Game Over';
+        turnBadgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+        statusMsgEl.textContent = status.reason;
+        return;
+      }
+
+      const sideText = game.turn === 'w' ? 'White' : 'Black';
+      turnBadgeEl.textContent = `${sideText} to Move`;
+      turnBadgeEl.className = game.turn === 'w'
+        ? 'px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-900'
+        : 'px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-100 border border-slate-600';
+
+      if (isAIThinking) {
+        statusMsgEl.textContent = `AI (${DIFF_LABELS[difficulty].title}) is calculating the best move...`;
+      } else if (status.inCheck) {
+        statusMsgEl.textContent = `Check! ${sideText} must defend the King.`;
+      } else if (game.turn === playerSide) {
+        statusMsgEl.textContent = `Your turn (${sideText}). Select a piece to move.`;
+      } else {
+        statusMsgEl.textContent = `Waiting for AI (${sideText})...`;
+      }
+    }
+
+    function updateMoveHistory() {
+      const totalPlies = game.history.length;
+      moveCountEl.textContent = `${totalPlies} ${totalPlies === 1 ? 'move' : 'moves'}`;
+
+      if (totalPlies === 0) {
+        moveListEl.innerHTML = `<div class="text-slate-500 text-center py-6 font-sans">No moves played yet.</div>`;
+        return;
+      }
+
+      let html = '';
+      for (let i = 0; i < totalPlies; i += 2) {
+        const moveNum = Math.floor(i / 2) + 1;
+        const whiteMove = game.history[i]?.san || '';
+        const blackMove = game.history[i + 1]?.san || '';
+        const isLastRow = i + 2 >= totalPlies;
+
+        html += `
+          <div class="grid grid-cols-12 items-center px-2 py-1 rounded-lg ${isLastRow ? 'bg-sky-500/15 text-sky-300 font-semibold' : 'text-slate-300 hover:bg-slate-800/50'}">
+            <span class="col-span-2 text-slate-500">${moveNum}.</span>
+            <span class="col-span-5">${whiteMove}</span>
+            <span class="col-span-5">${blackMove}</span>
+          </div>
+        `;
+      }
+      moveListEl.innerHTML = html;
+      moveListEl.scrollTop = moveListEl.scrollHeight;
+    }
+
+    function handleSquareClick(r, c) {
+      if (isAIThinking) return;
+      const status = game.getGameStatus();
+      if (status.over) return;
+      if (game.turn !== playerSide) return;
+
+      // Check if clicking one of the valid destination squares
+      const matchingMoves = validMovesForSelected.filter(m => m.to.r === r && m.to.c === c);
+      if (matchingMoves.length > 0) {
+        // Check if pawn promotion
+        if (matchingMoves.length > 1 && matchingMoves[0].promotion) {
+          openPromotionModal(matchingMoves);
+        } else {
+          executePlayerMove(matchingMoves[0]);
+        }
+        return;
+      }
+
+      // Select own piece
+      const clickedPiece = game.board[r][c];
+      if (clickedPiece && clickedPiece[0] === playerSide) {
+        selectedSquare = { r, c };
+        const allLegal = game.generateLegalMoves(playerSide);
+        validMovesForSelected = allLegal.filter(m => m.from.r === r && m.from.c === c);
+        renderBoard();
+      } else {
+        selectedSquare = null;
+        validMovesForSelected = [];
+        renderBoard();
+      }
+    }
+
+    function openPromotionModal(promoMoves) {
+      promoOptionsEl.innerHTML = '';
+      const color = playerSide;
+      const order = ['Q', 'R', 'B', 'N'];
+
+      order.forEach(type => {
+        const move = promoMoves.find(m => m.promotion === type);
+        if (!move) return;
+        const btn = document.createElement('button');
+        btn.className = 'p-2 rounded-xl bg-slate-800 hover:bg-sky-600/30 border border-slate-700 hover:border-sky-400 transition flex items-center justify-center aspect-square';
+        btn.innerHTML = PIECE_SVGS[color + type];
+        btn.addEventListener('click', () => {
+          promoModalEl.classList.add('hidden');
+          executePlayerMove(move);
+        });
+        promoOptionsEl.appendChild(btn);
+      });
+
+      promoModalEl.classList.remove('hidden');
+    }
+
+    function playMoveAudio(move, status) {
+      if (status.over) {
+        SoundFX.gameOver();
+      } else if (status.inCheck) {
+        SoundFX.check();
+      } else if (move.isCastle) {
+        SoundFX.castle();
+      } else if (move.captured) {
+        SoundFX.capture();
+      } else {
+        SoundFX.move();
+      }
+    }
+
+    function checkAndShowGameOver(status) {
+      if (!status.over) return false;
+      gameOverTitleEl.textContent = status.type === 'checkmate' ? 'Checkmate!' : 'Game Drawn';
+      gameOverSubEl.textContent = status.reason;
+      if (status.type === 'checkmate') {
+        const playerWon = (status.winner === 'White' && playerSide === 'w') ||
+                          (status.winner === 'Black' && playerSide === 'b');
+        gameOverIconEl.textContent = playerWon ? '🏆' : '🤖';
+      } else {
+        gameOverIconEl.textContent = '🤝';
+      }
+      gameOverModalEl.classList.remove('hidden');
+      return true;
+    }
+
+    function executePlayerMove(move) {
+      selectedSquare = null;
+      validMovesForSelected = [];
+      game.makeMove(move, true);
+
+      const status = game.getGameStatus();
+      playMoveAudio(move, status);
+      renderBoard();
+
+      if (!checkAndShowGameOver(status)) {
+        triggerAITurn();
+      }
+    }
+
+    function triggerAITurn() {
+      const status = game.getGameStatus();
+      if (status.over || game.turn === playerSide) return;
+
+      isAIThinking = true;
+      aiThinkingBadgeEl.classList.remove('hidden');
+      updateStatusUI(status);
+
+      // Yield to browser paint cycle so UI updates cleanly before search
+      aiTimeoutId = setTimeout(() => {
+        const bestMove = ai.chooseBestMove(game, difficulty);
+        isAIThinking = false;
+        aiThinkingBadgeEl.classList.add('hidden');
+
+        if (bestMove) {
+          game.makeMove(bestMove, true);
+          const newStatus = game.getGameStatus();
+          playMoveAudio(bestMove, newStatus);
+          renderBoard();
+          checkAndShowGameOver(newStatus);
+        } else {
+          renderBoard();
+        }
+      }, difficulty === 'difficult' ? 180 : 120);
+    }
+
+    function startNewGame() {
+      if (aiTimeoutId) {
+        clearTimeout(aiTimeoutId);
+        aiTimeoutId = null;
+      }
+      isAIThinking = false;
+      aiThinkingBadgeEl.classList.add('hidden');
+      promoModalEl.classList.add('hidden');
+      gameOverModalEl.classList.add('hidden');
+
+      selectedSquare = null;
+      validMovesForSelected = [];
+      game.reset();
+      boardFlipped = (playerSide === 'b');
+      renderBoard();
+
+      if (playerSide === 'b') {
+        triggerAITurn();
+      }
+    }
+
+    // --- 6. EVENT LISTENERS ---
+    document.querySelectorAll('.diff-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        difficulty = btn.dataset.diff;
+        document.querySelectorAll('.diff-btn').forEach(b => {
+          b.className = 'diff-btn py-2 px-2 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white';
+        });
+        btn.className = 'diff-btn py-2 px-2 rounded-lg text-xs font-semibold transition bg-sky-600 text-white shadow-md';
+        document.getElementById('difficulty-desc').textContent = DIFF_LABELS[difficulty].desc;
+        updatePlayerPanels();
+      });
+    });
+
+    document.querySelectorAll('.side-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const chosenSide = btn.dataset.side;
+        if (chosenSide === playerSide && game.history.length === 0) return;
+        playerSide = chosenSide;
+        document.querySelectorAll('.side-btn').forEach(b => {
+          b.className = 'side-btn py-2 px-3 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white flex items-center justify-center gap-2';
+        });
+        btn.className = 'side-btn py-2 px-3 rounded-lg text-xs font-semibold transition bg-slate-800 text-white border border-slate-700 flex items-center justify-center gap-2';
+        startNewGame();
+      });
+    });
+
+    document.getElementById('btn-new-game').addEventListener('click', startNewGame);
+    document.getElementById('btn-gameover-new').addEventListener('click', startNewGame);
+    document.getElementById('btn-gameover-review').addEventListener('click', () => {
+      gameOverModalEl.classList.add('hidden');
+    });
+
+    document.getElementById('btn-undo').addEventListener('click', () => {
+      if (isAIThinking || game.history.length === 0) return;
+      gameOverModalEl.classList.add('hidden');
+      promoModalEl.classList.add('hidden');
+      selectedSquare = null;
+      validMovesForSelected = [];
+
+      // Undo AI move + Player move so it returns to Player's turn
+      if (game.turn === playerSide && game.history.length >= 2) {
+        game.undoMove();
+        game.undoMove();
+      } else if (game.turn !== playerSide && game.history.length >= 1) {
+        game.undoMove();
+      } else if (game.history.length === 1 && playerSide === 'b') {
+        // Only AI's opening move exists; reset and let AI move again
+        startNewGame();
+        return;
+      }
+      renderBoard();
+    });
+
+    document.getElementById('btn-flip').addEventListener('click', () => {
+      boardFlipped = !boardFlipped;
+      renderBoard();
+    });
+
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      const on = SoundFX.toggle();
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !on);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', on);
+      document.getElementById('sound-label').textContent = on ? 'Sound On' : 'Muted';
+    });
+
+    const helpModal = document.getElementById('help-modal');
+    document.getElementById('btn-help').addEventListener('click', () => helpModal.classList.remove('hidden'));
+    document.getElementById('btn-close-help').addEventListener('click', () => helpModal.classList.add('hidden'));
+    helpModal.addEventListener('click', (e) => {
+      if (e.target === helpModal) helpModal.classList.add('hidden');
+    });
+
+    // Initialize Game on Load
+    window.addEventListener('DOMContentLoaded', () => {
+      renderBoard();
+    });
+  </script>
+</body>
+</html>
